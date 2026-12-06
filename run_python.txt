@@ -1,0 +1,1 @@
+D:\conda3\anaconda3\envs\py310\python.exe

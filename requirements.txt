@@ -1,0 +1,13 @@
+fastapi>=0.100.0
+uvicorn>=0.23.0
+python-multipart>=0.0.6
+torch>=1.11.0
+torchvision>=0.12.0
+pillow>=9.0.0
+numpy>=1.21.0
+matplotlib>=3.5.0
+tqdm>=4.64.0
+psutil>=5.9.0
+# ONNX 部署模式（未安装时其它模式不受影响）
+onnx>=1.13.0
+onnxruntime>=1.15.0

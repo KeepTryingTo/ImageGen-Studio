@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.idea/
+proxy.json
+data/
+runs/
+results/
+logs/
+uploads/models/*
+uploads/datasets/*
+!uploads/models/.gitkeep
+!uploads/datasets/.gitkeep

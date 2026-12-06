@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* 尽早应用主题，避免刷新时白色闪屏 */
+(function () {
+  try {
+    var allowed = ["light", "dark", "sepia", "navy"];
+    var t = localStorage.getItem("gan_theme") || "light";
+    if (allowed.indexOf(t) < 0) t = "light";
+    document.documentElement.setAttribute("data-theme", t);
+    document.documentElement.style.colorScheme =
+      (t === "dark" || t === "navy") ? "dark" : "light";
+  } catch (e) { /* ignore */ }
+})();
+</script>
+<title>图像生成自动训练和推理框架</title>
+<link rel="stylesheet" href="/static/css/style.css?v=2.9.6">
+</head>
+<body>
+<header class="header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">GAN</div>
+      <div>
+        <h1>图像生成自动训练和推理框架</h1>
+        <p class="subtitle">GAN / Diffusion 全家桶 · 训练 / 推理 / ONNX 部署 / 测试 · 扩散演变可视化</p>
+      </div>
+    </div>
+    <div class="theme-picker">
+      <label for="themeSelect">主题</label>
+      <select id="themeSelect" title="界面主题">
+        <option value="light">白色（默认）</option>
+        <option value="dark">深色</option>
+        <option value="sepia">护眼米色</option>
+        <option value="navy">深蓝</option>
+      </select>
+    </div>
+    <nav class="nav" id="mainNav">
+      <button class="nav-btn active" data-panel="cv">图像生成（GAN）</button>
+      <button class="nav-btn" data-panel="data">上传和下载数据</button>
+      <button class="nav-btn" data-panel="preprocess">数据读取预处理</button>
+      <button class="nav-btn" data-panel="visualize">可视化</button>
+      <button class="nav-btn" data-panel="system">系统状态</button>
+      <button class="nav-btn" data-panel="proxy">代理设置</button>
+      <button class="nav-btn" data-panel="metrics">评价指标</button>
+      <button class="nav-btn" data-panel="learning">学习版图</button>
+      <button class="nav-btn" data-panel="author">个人主页</button>
+    </nav>
+  </div>
+</header>
+
+<main class="main">
+  <!-- ==================== 图像生成（GAN） ==================== -->
+  <section id="panel-cv" class="panel active">
+    <div class="toolbar">
+      <div class="field">
+        <label>具体任务</label>
+        <select id="cvTaskSelect"></select>
+      </div>
+      <div class="task-desc" id="cvTaskDesc"></div>
+      <div class="mode-switch">
+        <button class="mode-btn active" data-mode="train">训练模式</button>
+        <button class="mode-btn" data-mode="infer">推理模式</button>
+        <button class="mode-btn" data-mode="deploy">部署模式</button>
+        <button class="mode-btn" data-mode="test">测试模式</button>
+      </div>
+    </div>
+
+    <!-- ---------- 训练 ---------- -->
+    <div id="mode-train" class="mode-panel active">
+    <div class="panel-head">
+      <div>
+        <h2>训练模式</h2>
+        <p class="hint">选择算法与数据集，后台线程训练；支持实时曲线、采样画廊、断点续训。</p>
+      </div>
+      <div class="badge" id="deviceBadge">设备检测中…</div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>① 算法与数据</h3>
+        <div class="field">
+          <label>生成算法</label>
+          <select id="algorithmSelect"></select>
+          <div class="hint" id="algorithmDesc"></div>
+        </div>
+        <div class="field">
+          <label>数据集类型</label>
+          <select id="datasetSelect"></select>
+          <div class="hint" id="datasetHint"></div>
+        </div>
+        <div class="field" id="folderFields" style="display:none">
+          <label>数据集目录</label>
+          <select id="uploadedDatasetSelect"><option value="">— 选择已上传数据集 —</option></select>
+          <input id="datasetPath" type="text" placeholder="D:\datasets\my_images">
+          <div id="datasetBField" style="display:none;margin-top:6px">
+            <input id="datasetPathB" type="text" placeholder="B 域目录（CycleGAN 可选）">
+          </div>
+          <div class="row" style="margin-top:6px">
+            <input id="datasetFile" type="file" accept=".zip">
+            <button class="btn small" id="btnUploadDataset">上传 zip</button>
+          </div>
+          <div class="hint" id="datasetUploadStatus"></div>
+        </div>
+        <div class="field"><label>运行名称（留空自动生成）</label>
+          <input id="runName" type="text" placeholder="my_run"></div>
+        <div class="field-row">
+          <div class="field"><label>计算设备</label>
+            <select id="deviceSelect"><option value="cpu">CPU</option></select></div>
+          <div class="field"><label>随机种子</label>
+            <input id="seed" type="number" value="42"></div>
+        </div>
+        <div class="field inline">
+          <input id="augment" type="checkbox" checked>
+          <label for="augment">随机水平翻转增强（文件夹/成对/双域数据）</label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>② 训练超参数</h3>
+        <div class="field-row">
+          <div class="field"><label>训练轮数</label>
+            <input id="epochs" type="number" value="20" min="1" max="5000"></div>
+          <div class="field"><label>Batch Size</label>
+            <input id="batchSize" type="number" value="64" min="1"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>基础学习率 lr</label>
+            <input id="lr" type="number" value="0.0002" step="0.0001" min="0.000001"></div>
+          <div class="field"><label>噪声维度 latent</label>
+            <input id="latentDim" type="number" value="100" min="2" max="4096"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>生成器 lr（0=跟随）</label>
+            <input id="gLr" type="number" value="0" step="0.0001" min="0"></div>
+          <div class="field"><label>判别器 lr（0=跟随）</label>
+            <input id="dLr" type="number" value="0" step="0.0001" min="0"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>优化器</label><select id="optimizerSelect"></select></div>
+          <div class="field"><label>损失函数</label><select id="lossSelect"></select></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>动量 / beta1</label>
+            <input id="momentum" type="number" value="0.9" min="0" max="0.999" step="0.01"></div>
+          <div class="field"><label>权重衰减</label>
+            <input id="weightDecay" type="number" value="0" min="0" step="0.0001"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>学习率调度器</label><select id="schedulerSelect"></select></div>
+          <div class="field"><label>图像边长（0=自动）</label>
+            <input id="imgSize" type="number" value="0" min="0" max="2048"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>通道数（0=自动）</label>
+            <input id="channels" type="number" value="0" min="0" max="4"></div>
+          <div class="field"><label>条件类别数</label>
+            <input id="numClasses" type="number" value="10" min="2"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>每 N 轮保存采样</label>
+            <input id="sampleEvery" type="number" value="1" min="1"></div>
+          <div class="field"><label>采样数量</label>
+            <input id="numSamples" type="number" value="16" min="1" max="256"></div>
+        </div>
+
+        <details class="advanced">
+          <summary>算法专用参数</summary>
+          <div class="field-row">
+            <div class="field"><label>生成器通道 ngf</label>
+              <input id="ngf" type="number" value="64" min="4" step="4"></div>
+            <div class="field"><label>判别器通道 ndf</label>
+              <input id="ndf" type="number" value="64" min="4" step="4"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>SR 放大倍数</label>
+              <input id="scale" type="number" value="4" min="1" max="8"></div>
+            <div class="field"><label>SR 残差块数</label>
+              <input id="nBlocks" type="number" value="8" min="1"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Cycle 残差块数</label>
+              <input id="nRes" type="number" value="6" min="1"></div>
+            <div class="field"><label>渐进通道 prog_channels</label>
+              <input id="progChannels" type="number" value="64" min="4" step="4"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>StyleGAN w_dim</label>
+              <input id="wDim" type="number" value="128" min="8" step="8"></div>
+            <div class="field"><label>WGAN critic 次数</label>
+              <input id="nCritic" type="number" value="5" min="1"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>梯度惩罚 lambda_gp</label>
+              <input id="lambdaGp" type="number" value="10" min="0" step="0.5"></div>
+            <div class="field"><label>Pix2Pix L1 权重</label>
+              <input id="l1Weight" type="number" value="100" min="0"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Cycle 循环权重</label>
+              <input id="lambdaCycle" type="number" value="10" min="0"></div>
+            <div class="field"><label>Cycle 身份权重</label>
+              <input id="lambdaIdentity" type="number" value="5" min="0"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>SR 内容权重</label>
+              <input id="contentWeight" type="number" value="1" min="0" step="0.1"></div>
+            <div class="field"><label>SR 对抗权重</label>
+              <input id="advWeight" type="number" value="0.001" min="0" step="0.001"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>SR 感知权重（需 VGG19）</label>
+              <input id="perceptualWeight" type="number" value="0" min="0" step="0.001"></div>
+            <div class="field"><label>VAE KL 权重</label>
+              <input id="klWeight" type="number" value="1" min="0" step="0.1"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>DAE 噪声强度</label>
+              <input id="noiseStd" type="number" value="0.3" min="0" max="2" step="0.1"></div>
+            <div class="field"><label>Dropout AE 概率</label>
+              <input id="dropout" type="number" value="0.2" min="0" max="0.9" step="0.05"></div>
+          </div>
+          <div class="field inline">
+            <input id="progressive" type="checkbox" checked>
+            <label for="progressive">ProGAN / StyleGAN 渐进式增长</label>
+          </div>
+        </details>
+
+        <div class="field-row" style="margin-top:10px">
+          <div class="field"><label>初始权重（仅生成器/解码器）</label>
+            <select id="initWeightSelect"><option value="">— 不使用 —</option></select>
+            <div class="row" style="margin-top:6px">
+              <input id="initWeightFile" type="file" accept=".pth,.pt,.ckpt">
+              <button class="btn small" id="btnUploadInitWeight">上传预训练权重</button>
+            </div>
+            <div class="hint" id="initWeightHint"></div>
+          </div>
+          <div class="field"><label>断点续训权重</label>
+            <select id="resumeWeightSelect"><option value="">— 不使用 —</option></select>
+            <div class="hint">暂停/失败任务也可在下方任务历史点「继续训练」</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card wide">
+      <div class="card-head">
+        <h3>当前算法输入数据格式</h3>
+        <span class="hint" id="algoInputKind"></span>
+      </div>
+      <div class="algo-io">
+        <div class="io-row">
+          <span class="io-key">输入数据</span>
+          <span class="io-val" id="algoInputData">-</span>
+        </div>
+        <div class="io-row">
+          <span class="io-key">通道 / 尺寸</span>
+          <span class="io-val" id="algoInputShape">-</span>
+        </div>
+        <div class="io-row">
+          <span class="io-key">标签 / 文本</span>
+          <span class="io-val" id="algoInputLabel">-</span>
+        </div>
+        <div class="io-row">
+          <span class="io-key">训练输入</span>
+          <span class="io-val" id="algoInputGen">-</span>
+        </div>
+      </div>
+      <p class="hint io-note">通道 / 尺寸为算法预设默认值，可在「训练超参数」修改（通道数=1 为单通道灰度，其余按 RGB 三通道）；支持图像、类别标签与文本描述（caption，文生图 / Stable Diffusion / SDXL）。</p>
+    </div>
+
+    <div class="card wide">
+      <div class="card-head">
+        <h3>③ 训练控制</h3>
+        <div class="row">
+          <button class="btn primary" id="btnStartTrain">开始训练</button>
+          <button class="btn danger" id="btnStopTrain" disabled>停止训练</button>
+        </div>
+      </div>
+      <div class="status-line" id="trainStatus">尚未开始训练</div>
+      <div class="queue-line" id="queueInfo"><span class="hint">训练队列空闲（训练任务串行执行）</span></div>
+      <div class="progress"><div class="progress-bar" id="trainProgress"></div></div>
+      <div class="timing-line" id="trainTiming">
+        <span>已运行 <b>--:--</b></span>
+        <span>预计剩余 <b>计算中</b></span>
+      </div>
+      <div class="metrics" id="trainMetrics"></div>
+      <canvas id="lossChart" class="chart" width="900" height="260"></canvas>
+      <pre class="log" id="trainLog">训练日志将显示在这里…</pre>
+    </div>
+
+    <div class="card wide">
+      <div class="card-head">
+        <h3>④ 采样画廊</h3>
+        <span class="hint" id="galleryInfo">训练开始后每轮自动保存固定噪声/固定样本预览</span>
+      </div>
+      <div class="gallery-main">
+        <img id="galleryLatest" alt="最新采样" style="display:none">
+        <div class="empty" id="galleryEmpty">暂无采样图</div>
+      </div>
+      <div class="gallery-strip" id="galleryStrip"></div>
+    </div>
+
+    <div class="card wide">
+      <div class="card-head">
+        <h3>⑤ 任务历史</h3>
+        <button class="btn small" id="btnRefreshTasks">刷新</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>任务</th><th>类型</th><th>状态</th><th>轮次</th>
+            <th>指标</th><th>创建时间</th><th>操作</th></tr></thead>
+          <tbody id="taskHistoryBody"></tbody>
+        </table>
+      </div>
+    </div>
+    </div>
+
+    <!-- ---------- 推理 ---------- -->
+    <div id="mode-infer" class="mode-panel">
+    <div class="panel-head">
+      <div><h2>推理模式</h2>
+        <p class="hint">采样（噪声）/ 重构（AE/VAE/AAE）/ 翻译（pix2pix/CycleGAN）/ 超分（SRGAN）；支持单张图像或文件夹（最多前 5 张）。</p></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>推理配置</h3>
+        <div class="field">
+          <label>算法（上传纯权重时必选）</label>
+          <select id="inferAlgorithmSelect"></select>
+          <div class="hint">训练产物会按文件名自动识别；上传权重后请确认算法与结构一致。</div>
+        </div>
+        <div class="field">
+          <label>生成器权重</label>
+          <select id="inferWeightSelect"><option value="">— 选择权重 —</option></select>
+          <div class="row" style="margin-top:6px">
+            <input id="inferWeightFile" type="file" accept=".pth,.pt,.ckpt">
+            <button class="btn small" id="btnUploadInferWeight">上传权重</button>
+          </div>
+          <div class="hint" id="inferWeightHint"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>推理模式</label>
+            <select id="inferMode">
+              <option value="auto">自动识别</option>
+              <option value="sample">采样（噪声→图像）</option>
+              <option value="reconstruct">重构（图像→图像）</option>
+              <option value="translate">翻译（图像→图像）</option>
+              <option value="superres">超分（LR→HR）</option>
+            </select></div>
+          <div class="field"><label>计算设备</label>
+            <select id="inferDeviceSelect"><option value="cpu">CPU</option></select></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>图像输入方式</label>
+            <select id="inferSourceMode">
+              <option value="single">单张图像</option>
+              <option value="folder">文件夹（最多前 5 张）</option>
+            </select></div>
+          <div class="field"><label>保存选项</label>
+            <div class="inline"><input type="checkbox" id="inferSave">
+              <label for="inferSave">保存可视化结果</label></div></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>生成数量</label>
+            <input id="inferN" type="number" value="16" min="1" max="256"></div>
+          <div class="field"><label>网格列数</label>
+            <input id="inferCols" type="number" value="4" min="1" max="32"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>随机种子（空=随机）</label>
+            <input id="inferSeed" type="number" placeholder="42"></div>
+          <div class="field"><label>截断系数</label>
+            <input id="inferTrunc" type="number" value="1.0" min="0.1" max="3" step="0.1"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>条件类别（如 0,1,2）</label>
+            <input id="inferLabels" type="text" placeholder="留空=随机"></div>
+          <div class="field"><label>Cycle 方向</label>
+            <select id="inferWhich"><option value="G_AB">A → B</option>
+              <option value="G_BA">B → A</option></select></div>
+        </div>
+        <div class="field">
+          <label>文本描述（文本生成图像）</label>
+          <input id="inferText" type="text" placeholder="如 a bird with red wings and a black beak">
+          <div class="hint">AttnGAN / MirrorGAN / DF-GAN / StackGAN / HDGAN / GALIP / RATLIP 使用该文本作为生成条件。</div>
+        </div>
+        <div class="field" id="inferSingleField">
+          <label>输入图片（重构/翻译/超分模式）</label>
+          <input id="inferImage" type="file" accept="image/*">
+          <div class="infer-preview"><img id="inferImagePreview" alt="输入预览" style="display:none"></div>
+        </div>
+        <div class="field" id="inferFolderFields" style="display:none">
+          <label>输入文件夹（已上传数据集或服务器路径）</label>
+          <select id="inferFolderSelect">
+            <option value="">— 选择已上传数据集 —</option>
+          </select>
+          <input id="inferFolderPath" type="text" placeholder="或填写服务器图片目录" style="margin-top:6px">
+          <div class="hint">仅处理按名称排序的前 5 张图片；适用于 AE/VAE、Pix2Pix、CycleGAN、SRGAN。</div>
+        </div>
+        <div class="field">
+          <label>可视化保存目录</label>
+          <input id="inferSaveDir" type="text" placeholder="留空自动保存到 results/inference/..." disabled>
+          <div class="hint">勾选“保存可视化结果”后生效；可填写绝对路径或项目内相对路径。</div>
+        </div>
+        <button class="btn primary block" id="btnGenerate">开始推理</button>
+        <div class="hint" id="inferStatus"></div>
+      </div>
+      <div class="card">
+        <h3>推理结果</h3>
+        <div class="gen-result">
+          <img id="inferGrid" alt="推理结果" style="display:none">
+          <div class="empty" id="inferEmpty">结果将显示在这里</div>
+        </div>
+        <div class="hint" id="inferConfig"></div>
+        <div class="gallery-grid" id="inferBatchGrid" style="display:none;margin-top:10px"></div>
+        <div class="gallery-strip" id="inferStrip"></div>
+        <div class="row" style="justify-content:space-between;margin-top:10px">
+          <span class="hint" id="inferSaveHint"></span>
+          <button class="btn small" id="btnDownloadInfer" disabled>下载可视化结果</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card wide">
+      <h3>潜在空间插值</h3>
+      <div class="field-row">
+        <div class="field"><label>生成器权重</label>
+          <select id="walkWeightSelect"><option value="">— 选择权重 —</option></select></div>
+        <div class="field"><label>插值步数</label>
+          <input id="walkSteps" type="number" value="8" min="2" max="32"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>插值方式</label>
+          <select id="walkMode"><option value="linear">线性</option>
+            <option value="spherical">球面（Slerp）</option></select></div>
+        <div class="field"><label>随机种子</label>
+          <input id="walkSeed" type="number" placeholder="随机"></div>
+      </div>
+      <button class="btn primary" id="btnLatentWalk">生成插值</button>
+      <div class="hint" id="walkStatus"></div>
+      <div class="gen-result" style="margin-top:12px">
+        <img id="walkGrid" alt="潜在插值" style="display:none">
+      </div>
+    </div>
+
+    <div class="card wide">
+      <h3>Diffusion 加噪 / 去噪演变</h3>
+      <div class="field-row">
+        <div class="field"><label>演变步数</label>
+          <input id="diffSteps" type="number" value="12" min="2" max="200"></div>
+        <div class="field"><label>总步数 T</label>
+          <input id="diffT" type="number" value="1000" min="10" max="2000"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>噪声调度</label>
+          <select id="diffSchedule"><option value="linear">linear</option>
+            <option value="cosine">cosine</option></select></div>
+        <div class="field"><label>随机种子</label>
+          <input id="diffSeed" type="number" placeholder="随机"></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnDiffForward">加噪过程</button>
+        <button class="btn primary" id="btnDiffDenoise">去噪过程</button>
+        <span class="hint" id="diffStatus"></span>
+      </div>
+      <div class="hint">加噪使用推理页上传的输入图片；去噪使用推理页所选权重
+        （ControlNet 使用输入图作为控制，Stable Diffusion / SDXL 使用文本描述）。</div>
+      <div class="gallery-strip" id="diffFrames" style="margin-top:10px"></div>
+    </div>
+    </div>
+
+    <!-- ---------- 部署 ---------- -->
+    <div id="mode-deploy" class="mode-panel">
+    <div class="panel-head">
+      <div><h2>ONNX 部署模式</h2>
+        <p class="hint">导出生成器为 ONNX，onnxruntime 自动校验，并生成部署代码片段。</p></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>导出配置</h3>
+        <div class="field"><label>算法（上传纯权重时必选）</label>
+          <select id="deployAlgorithmSelect"></select></div>
+        <div class="field"><label>生成器权重</label>
+          <select id="deployWeightSelect"><option value="">— 选择权重 —</option></select></div>
+        <div class="field-row">
+          <div class="field"><label>Cycle 导出方向</label>
+            <select id="deployWhich"><option value="G_AB">G_AB</option>
+              <option value="G_BA">G_BA</option></select></div>
+          <div class="field"><label>导出名称</label>
+            <input id="deployRunName" type="text" placeholder="auto"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>ONNX Opset</label>
+            <input id="deployOpset" type="number" value="13" min="9" max="19"></div>
+          <div class="field"><label>ProGAN/StyleGAN 步数（0=自动）</label>
+            <input id="deploySteps" type="number" value="0" min="0" max="9"></div>
+        </div>
+        <div class="field inline"><input id="deployDynamic" type="checkbox" checked>
+          <label for="deployDynamic">动态 batch 维</label></div>
+        <div class="field inline"><input id="deployVerify" type="checkbox" checked>
+          <label for="deployVerify">onnxruntime 校验</label></div>
+        <button class="btn primary block" id="btnExportOnnx">导出 ONNX</button>
+        <div class="hint" id="onnxStatus"></div>
+      </div>
+      <div class="card">
+        <h3>部署片段代码</h3>
+        <pre class="log tall" id="onnxSnippet">导出后显示可直接运行的 Python 推理代码…</pre>
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-head"><h3>已导出模型</h3>
+        <button class="btn small" id="btnRefreshOnnx">刷新</button></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>名称</th><th>算法</th><th>类型</th><th>大小</th>
+          <th>校验</th><th>操作</th></tr></thead>
+        <tbody id="onnxTableBody"></tbody></table></div>
+      <div class="field" style="margin-top:12px">
+        <label>ONNX 推理测试（图像模型需上传输入图）</label>
+        <div class="row">
+          <input id="onnxInferFile" type="file" accept="image/*">
+          <input id="onnxInferText" type="text" placeholder="文本（文生图 ONNX）" style="min-width:220px">
+          <input id="onnxInferN" type="number" value="4" min="1" max="64" style="max-width:120px">
+          <button class="btn small" id="btnOnnxInfer">运行 ONNX</button>
+        </div>
+        <div class="hint" id="onnxInferStatus"></div>
+      </div>
+      <div class="gen-result"><img id="onnxInferGrid" style="display:none" alt="ONNX 推理结果"></div>
+    </div>
+    </div>
+
+    <!-- ---------- 测试 ---------- -->
+    <div id="mode-test" class="mode-panel">
+    <div class="panel-head">
+      <div><h2>测试模式</h2>
+        <p class="hint">在数据集上评估重构/翻译/超分（PSNR/SSIM/MSE），生成模型可选 FID/IS。</p></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>测试配置</h3>
+        <div class="field"><label>算法（上传纯权重时必选）</label>
+          <select id="testAlgorithmSelect"></select></div>
+        <div class="field"><label>生成器权重</label>
+          <select id="testWeightSelect"><option value="">— 选择权重 —</option></select></div>
+        <div class="field"><label>数据集类型</label>
+          <select id="testDatasetSelect">
+            <option value="mnist">MNIST</option><option value="cifar10">CIFAR-10</option>
+            <option value="folder">图片文件夹</option><option value="paired">成对数据</option>
+            <option value="cycle">无配对 A/B</option><option value="sr">超分辨率</option>
+            <option value="text2img">文本-图像对</option>
+          </select></div>
+        <div class="field"><label>数据集目录</label>
+          <input id="testDatasetPath" type="text" placeholder="上传数据集名或服务器路径">
+          <input id="testDatasetPathB" type="text" placeholder="B 域目录（可选）" style="margin-top:6px">
+        </div>
+        <div class="field-row">
+          <div class="field"><label>测试样本数</label>
+            <input id="testN" type="number" value="64" min="1" max="1000"></div>
+          <div class="field"><label>Batch Size</label>
+            <input id="testBatch" type="number" value="16" min="1"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>随机种子</label>
+            <input id="testSeed" type="number" value="42"></div>
+          <div class="field"><label>计算设备</label>
+            <select id="testDeviceSelect"><option value="cpu">CPU</option></select></div>
+        </div>
+        <div class="field">
+          <label>指标</label>
+          <div class="row">
+            <label class="check"><input id="metricPsnr" type="checkbox" checked> PSNR</label>
+            <label class="check"><input id="metricSsim" type="checkbox" checked> SSIM</label>
+            <label class="check"><input id="metricMse" type="checkbox"> MSE</label>
+          </div>
+          <div class="field inline" style="margin-top:8px">
+            <input id="testFid" type="checkbox">
+            <label for="testFid">生成模型额外计算 FID / Inception Score（需联网加载 Inception-V3）</label>
+          </div>
+        </div>
+        <div class="field">
+          <label>保存选项</label>
+          <div class="inline"><input type="checkbox" id="testSave">
+            <label for="testSave">保存可视化结果</label></div>
+          <input id="testSaveDir" type="text" placeholder="留空自动保存到 results/gan_test/..." disabled style="margin-top:6px">
+          <div class="hint">仅保存测试生成的对比网格图，不保存原始张量或逐样本图像。</div>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btnStartTest">开始测试</button>
+          <button class="btn danger" id="btnStopTest" disabled>停止</button>
+        </div>
+        <div class="status-line" id="testStatus">尚未开始测试</div>
+        <div class="progress"><div class="progress-bar" id="testProgress"></div></div>
+      </div>
+      <div class="card">
+        <h3>测试结果</h3>
+        <div class="metrics" id="testMetrics"></div>
+        <div class="hint" id="testWarnings"></div>
+        <div class="hint" id="testSaveHint"></div>
+        <div class="gallery-strip" id="testPreviews"></div>
+        <pre class="log" id="testLog">测试日志…</pre>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- ==================== 上传下载 ==================== -->
+  <section id="panel-data" class="panel">
+    <div class="panel-head">
+      <div><h2>上传和下载数据</h2>
+        <p class="hint">上传图片数据集 zip / 生成器权重；支持无条件与有条件（类别）数据集，格式说明见下方；浏览目录树、下载数据集、删除资源。</p></div>
+      <button class="btn small" id="btnRefreshUploads">刷新</button>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>上传数据集</h3>
+        <div class="row">
+          <input id="dataDatasetFile" type="file" accept=".zip">
+          <button class="btn primary small" id="btnUploadDataDataset">上传 zip</button>
+        </div>
+        <div class="hint" id="dataDatasetStatus"></div>
+        <div class="row" style="margin:8px 0">
+          <label class="hint"><input type="checkbox" id="dsSelectAll"> 全选</label>
+          <button class="btn small danger" id="btnBatchDeleteDatasets" disabled>批量删除</button>
+          <span class="hint" id="dsSelectedHint"></span>
+        </div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th style="width:36px"></th><th>名称</th><th>图片数</th><th>操作</th></tr></thead>
+          <tbody id="datasetTableBody"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h3>上传权重</h3>
+        <div class="row">
+          <input id="dataWeightFile" type="file" accept=".pth,.pt,.ckpt">
+          <button class="btn primary small" id="btnUploadDataWeight">上传权重</button>
+        </div>
+        <div class="hint" id="dataWeightStatus">默认显示前 5 个，滚动查看更多</div>
+        <div class="row" style="margin:8px 0">
+          <label class="hint"><input type="checkbox" id="weightSelectAll"> 全选</label>
+          <button class="btn small danger" id="btnBatchDeleteWeights" disabled>批量删除</button>
+          <span class="hint" id="weightSelectedHint"></span>
+        </div>
+        <div class="table-wrap weight-scroll"><table class="table">
+          <thead><tr><th style="width:36px"></th><th>名称</th><th>来源</th><th>角色</th><th>大小</th><th>操作</th></tr></thead>
+          <tbody id="weightTableBody"></tbody></table></div>
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-head">
+        <h3>数据集上传格式</h3>
+        <span class="hint">上传 zip 压缩包，系统自动解压并递归扫描图片；支持 png / jpg / jpeg / bmp / webp / tif / gif 等常见格式。</span>
+      </div>
+      <div class="fmt-grid">
+        <div class="fmt-item">
+          <h4>无条件生成（unconditional）</h4>
+          <pre class="fmt-code">dataset.zip
+└─ images/
+   ├─ 0001.png
+   ├─ 0002.jpg
+   └─ sub/0003.png</pre>
+          <p class="hint">所有图片递归读取，<b>不需要标签</b>，文件名任意；建议统一放在 <code>images/</code> 下。适用于 FC-GAN / DCGAN / WGAN-GP / ProGAN / StyleGAN 等无条件算法。</p>
+        </div>
+        <div class="fmt-item">
+          <h4>有条件生成（conditional，含类别信息）</h4>
+          <pre class="fmt-code">dataset.zip
+└─ images/
+   ├─ cat/0001.png
+   ├─ cat/0002.png
+   └─ dog/0003.png</pre>
+          <p class="hint">方式一：类别子目录名（如 <code>cat</code>、<code>dog</code>）即类别名。<br>
+            方式二：<code>images/*.png</code> + <code>labels.csv</code>，两列 <code>filename,label</code>，label 可为类别名或 0/1/2 序号。<br>
+            类别数量会自动统计，用于 CGAN-FC / CGAN-CNN 等条件算法。</p>
+          <p class="hint">文生图使用 <code>captions.csv</code>（<code>filename,text</code>）或 <code>captions.txt</code>，见下方「文本生成图像」格式说明。</p>
+        </div>
+      </div>
+      <p class="hint fmt-note">其他任务格式：Pix2Pix 使用成对 <code>A/</code> + <code>B/</code>；CycleGAN 使用无配对 <code>A/</code> + <code>B/</code>（或 <code>trainA/</code>、<code>trainB/</code>）；SRGAN 使用 <code>HR/</code>（可选 <code>LR/</code>）。zip 内若只有一个顶层目录，会自动展开为数据集根目录；也可在根目录放 <code>meta.json</code>（<code>{"task": "conditional"}</code>）强制指定任务类型。</p>
+      <p class="hint fmt-note">文本生成图像：<code>captions.csv</code>（两列 <code>filename,text</code>）+ 同目录图片；或 <code>captions.txt</code>（<code>filename&lt;TAB&gt;text</code>）。词表会在训练时自动构建并随权重保存。</p>
+    </div>
+    <div class="card wide">
+      <div class="card-head">
+        <h3>常用内置数据集</h3>
+        <span class="hint">MNIST / CIFAR-10 自动下载缓存，可直接浏览目录与预览样本</span>
+      </div>
+      <div class="row" style="margin:8px 0">
+        <label class="hint"><input type="checkbox" id="builtinSelectAll"> 全选</label>
+        <button class="btn small danger" id="btnBatchDeleteBuiltin" disabled>批量删除缓存</button>
+        <span class="hint" id="builtinSelectedHint"></span>
+      </div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th style="width:36px"></th><th>数据集</th><th>状态</th><th>类别</th><th>尺寸/通道</th><th>操作</th></tr></thead>
+        <tbody id="builtinTableBody"></tbody></table></div>
+      <div class="gallery-grid" id="builtinPreview" style="margin-top:12px"></div>
+    </div>
+    <div class="card wide">
+      <div class="card-head">
+        <h3>图像生成数据集格式检测</h3>
+        <div class="row">
+          <select id="formatDatasetSelect"><option value="">— 选择数据集 —</option></select>
+          <button class="btn small" id="btnAnalyzeFormat">检测格式</button>
+        </div>
+      </div>
+      <div id="formatResult" class="kv"></div>
+      <div class="hint" style="margin-top:10px">
+        统一结构：无条件生成用 <code>images/</code>；有条件生成用
+        <code>images/&lt;类别&gt;/*.png</code> 或 <code>images + labels.csv(filename,label)</code>；
+        图像翻译用 <code>A/ + B/</code>；超分用 <code>HR/</code>（可选 <code>LR/</code>）。
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-head"><h3>目录浏览</h3>
+        <div class="row">
+          <button class="btn small" id="btnRefreshTree">刷新</button>
+          <button class="btn small" id="btnCollapseTree">全部收起</button>
+        </div></div>
+      <div class="field">
+        <label>数据集</label>
+        <select id="treeDatasetSelect"><option value="">— 选择 —</option></select>
+      </div>
+      <div class="hint" style="margin-bottom:8px">点击目录逐级展开；文件只显示当前层级，不再一次性列出全部文件。</div>
+      <div class="ds-tree" id="treeView">
+        <div class="ds-tree-empty">选择数据集后点击目录逐级查看</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 预处理 ==================== -->
+  <section id="panel-preprocess" class="panel">
+    <div class="panel-head">
+      <div><h2>数据读取预处理</h2>
+        <p class="hint">尺寸/灰度/格式转换、左右拼接拆分为 A/B、超分 HR/LR 构建、训练验证集划分。</p></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>预处理配置</h3>
+        <div class="field"><label>源数据集</label>
+          <select id="prepSourceSelect"><option value="">— 选择已上传数据集 —</option></select>
+          <input id="prepSourcePath" type="text" placeholder="或填写服务器路径" style="margin-top:6px"></div>
+        <div class="field"><label>输出数据集名称</label>
+          <input id="prepName" type="text" placeholder="preprocessed"></div>
+        <div class="field-row">
+          <div class="field"><label>统一尺寸（0=保持）</label>
+            <input id="prepResize" type="number" value="0" min="0"></div>
+          <div class="field"><label>输出格式</label>
+            <select id="prepFormat"><option value="">保持原格式</option>
+              <option value="png">PNG</option><option value="jpg">JPG</option></select></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>训练/验证划分比例</label>
+            <input id="prepSplitVal" type="number" value="0" min="0" max="0.9" step="0.05"></div>
+          <div class="field"><label>超分倍率</label>
+            <input id="prepSrScale" type="number" value="4" min="2" max="8"></div>
+        </div>
+        <div class="row">
+          <label class="check"><input id="prepGray" type="checkbox"> 转灰度</label>
+          <label class="check"><input id="prepSplitPaired" type="checkbox"> 拆分左右拼接为 A/B</label>
+          <label class="check"><input id="prepMakeSr" type="checkbox"> 构建 HR/LR</label>
+        </div>
+        <button class="btn primary block" id="btnRunPreprocess">开始预处理</button>
+        <div class="hint" id="prepStatus"></div>
+        <pre class="log" id="prepLog">预处理日志…</pre>
+      </div>
+      <div class="card">
+        <h3>预处理任务</h3>
+        <button class="btn small" id="btnRefreshPrep">刷新</button>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>任务</th><th>状态</th><th>结果</th></tr></thead>
+          <tbody id="prepTaskBody"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 可视化 ==================== -->
+  <section id="panel-visualize" class="panel">
+    <div class="panel-head">
+      <div><h2>可视化</h2>
+        <p class="hint">单图 / 文件夹图像可视化（前 5 张）、下载与保存、训练采样画廊、损失曲线。</p></div>
+    </div>
+    <div class="card wide">
+      <div class="card-head"><h3>图像可视化（单图 / 文件夹）</h3></div>
+      <div class="field-row">
+        <div class="field"><label>来源类型</label>
+          <select id="visSourceMode">
+            <option value="folder">文件夹</option>
+            <option value="single">单张图像</option>
+          </select></div>
+        <div class="field" id="visSingleField" style="display:none">
+          <label>选择单张图像</label>
+          <input id="visImageFile" type="file" accept="image/*">
+        </div>
+      </div>
+      <div id="visFolderFields">
+        <div class="field">
+          <label>选择已上传 / 已下载的数据集</label>
+          <select id="visDatasetSelect">
+            <option value="">— 选择数据集 —</option>
+          </select>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input id="visPath" type="text" placeholder="或填写数据集名 / 服务器路径" style="min-width:260px">
+          <input id="visN" type="number" value="5" min="1" max="5" style="max-width:100px">
+          <button class="btn small" id="btnLoadGallery">开始可视化</button>
+        </div>
+        <div class="hint" style="margin-top:6px">文件夹最多展示前 5 张；选择内置数据集时需已下载。</div>
+      </div>
+      <div class="field" style="margin-top:10px">
+        <div class="inline"><input type="checkbox" id="visSave">
+          <label for="visSave">保存可视化结果</label></div>
+        <input id="visSaveDir" type="text" placeholder="留空自动保存到 results/visualizations/..." disabled style="margin-top:6px">
+        <div class="hint">可填写绝对路径或项目内相对路径；文件夹结果保存为多张 PNG。</div>
+      </div>
+      <div class="gallery-grid" id="visGallery" style="margin-top:12px"></div>
+      <div class="row" style="justify-content:space-between;margin-top:10px">
+        <span class="hint" id="visSaveHint"></span>
+        <button class="btn small" id="btnDownloadVis" disabled>下载可视化结果</button>
+      </div>
+    </div>
+    <div class="card wide">
+      <div class="card-head"><h3>训练采样回看</h3>
+        <div class="row">
+          <select id="visTaskSelect"><option value="">— 选择训练任务 —</option></select>
+          <button class="btn small" id="btnLoadTaskGallery">加载</button>
+        </div>
+      </div>
+      <div class="gallery-main"><img id="visTaskGrid" style="display:none" alt="训练采样"></div>
+      <div class="gallery-strip" id="visTaskStrip"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 系统状态 ==================== -->
+  <section id="panel-system" class="panel">
+    <div class="panel-head">
+      <div><h2>系统状态</h2>
+        <p class="hint">CPU / 内存 / 磁盘 / GPU、后台日志与显存清理。</p></div>
+      <div class="row">
+        <button class="btn small" id="btnRefreshSys">刷新</button>
+        <button class="btn small" id="btnGpuClear">清理 CUDA 缓存</button>
+        <button class="btn small danger" id="btnClearSysLogs">清空日志</button>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="card"><h3>运行环境</h3><div id="sysInfo" class="kv"></div></div>
+      <div class="card"><h3>资源使用</h3><div id="sysResource" class="kv"></div></div>
+    </div>
+    <div class="card wide"><h3>后台日志</h3>
+      <pre class="log tall" id="sysLog">加载中…</pre></div>
+  </section>
+
+  <!-- ==================== 代理 ==================== -->
+  <section id="panel-proxy" class="panel">
+    <div class="panel-head">
+      <div><h2>代理设置</h2>
+        <p class="hint">用于后端下载 torchvision 数据集 / 预训练权重；浏览器访问本服务不受影响。</p></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>代理配置</h3>
+        <div class="field inline"><input id="proxyEnabled" type="checkbox">
+          <label for="proxyEnabled">启用代理</label></div>
+        <div class="field"><label>HTTP 代理</label>
+          <input id="proxyHttp" type="text" placeholder="http://127.0.0.1:7890"></div>
+        <div class="field"><label>HTTPS 代理</label>
+          <input id="proxyHttps" type="text" placeholder="http://127.0.0.1:7890"></div>
+        <div class="field"><label>NO_PROXY</label>
+          <input id="proxyNo" type="text" value="127.0.0.1,localhost"></div>
+        <div class="row">
+          <button class="btn primary" id="btnSaveProxy">保存并应用</button>
+          <button class="btn" id="btnTestProxy">测试连通性</button>
+        </div>
+        <div class="hint" id="proxyStatus"></div>
+      </div>
+      <div class="card">
+        <h3>说明</h3>
+        <p class="hint">• 代理保存在项目根目录 <code>proxy.json</code>，启动时自动应用。<br>
+        • 支持 HTTP/HTTPS 代理；SOCKS 代理需安装 <code>pysocks</code>。<br>
+        • 测试默认访问 https://www.baidu.com，返回状态码与延迟。<br>
+        • 修改代理后，已运行的后台任务不会中断；新发起的下载会使用新配置。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 指标 ==================== -->
+  <section id="panel-metrics" class="panel">
+    <div class="panel-head">
+      <div><h2>评价指标</h2>
+        <p class="hint">训练监控指标与测试评估指标说明；在「测试」页可直接运行评估。</p></div>
+    </div>
+    <div class="card wide"><div id="metricsInfo" class="mv-root"></div></div>
+  </section>
+
+  <!-- ==================== 学习版图 ==================== -->
+  <section id="panel-learning" class="panel">
+    <div class="panel-head">
+      <div><h2>学习版图</h2>
+        <p class="hint">从最易理解的 GAN 到高分辨率生成：按阶段推进，掌握 38 种算法。</p></div>
+    </div>
+    <div class="card wide">
+      <div id="learningMap" class="learning-map"></div>
+    </div>
+    <div class="card wide">
+      <h3>算法目录</h3>
+      <div id="algorithmCatalog" class="algo-catalog"></div>
+    </div>
+    <div class="card wide">
+      <div class="card-head">
+        <h3>配套视频与博客</h3>
+        <span class="hint">来自作者的 CSDN 博客与哔哩哔哩空间，均围绕图像生成</span>
+      </div>
+      <div class="resource-profiles" id="learningProfiles"></div>
+      <div class="resource-groups" id="learningResources"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 个人主页 ==================== -->
+  <section id="panel-author" class="panel">
+    <div class="toolbar">
+      <div class="task-desc">
+        作者的内容分享渠道：技术博客、视频空间、开源项目与短视频，点击「前往主页」直达对应平台。
+      </div>
+    </div>
+    <div class="author-grid">
+      <div class="author-card ac-csdn">
+        <div class="author-emoji">CSDN</div>
+        <h3>CSDN 博客</h3>
+        <p class="author-note">技术博客：深度学习、生成模型、GAN / Diffusion 方向的原创笔记、
+        项目实战与问题排查记录。</p>
+        <div class="author-tags"><span>深度学习</span><span>项目实战</span><span>学习笔记</span></div>
+        <a class="btn small author-visit" href="https://blog.csdn.net/Keep_Trying_Go"
+           target="_blank" rel="noopener">前往主页 →</a>
+        <div class="author-url">blog.csdn.net/Keep_Trying_Go</div>
+      </div>
+      <div class="author-card ac-bili">
+        <div class="author-emoji">Bilibili</div>
+        <h3>哔哩哔哩</h3>
+        <p class="author-note">视频空间：框架使用教程、训练与推理演示、项目实录与踩坑分享。</p>
+        <div class="author-tags"><span>视频教程</span><span>项目演示</span></div>
+        <a class="btn small author-visit" href="https://space.bilibili.com/625095571"
+           target="_blank" rel="noopener">前往主页 →</a>
+        <div class="author-url">space.bilibili.com/625095571</div>
+      </div>
+      <div class="author-card ac-github">
+        <div class="author-emoji">GitHub</div>
+        <h3>GitHub</h3>
+        <p class="author-note">开源主页：本框架源码与更多深度学习相关项目。</p>
+        <div class="author-tags"><span>开源项目</span><span>本框架源码</span></div>
+        <a class="btn small author-visit" href="https://github.com/KeepTryingTo"
+           target="_blank" rel="noopener">前往主页 →</a>
+        <div class="author-url">github.com/KeepTryingTo</div>
+      </div>
+      <div class="author-card ac-douyin">
+        <div class="author-emoji">抖音</div>
+        <h3>抖音</h3>
+        <p class="author-note">短视频：碎片化的技术分享与日常更新。</p>
+        <div class="author-tags"><span>短视频</span><span>技术分享</span></div>
+        <a class="btn small author-visit" href="https://www.douyin.com/user/self?from_tab_name=main&amp;showTab=post"
+           target="_blank" rel="noopener">前往主页 →</a>
+        <div class="author-url">douyin.com · 作者主页</div>
+      </div>
+    </div>
+    <div class="card wide" style="margin-top:16px">
+      <h3>项目与参考</h3>
+      <div class="kv">
+        <div class="kv-row"><span>本项目</span><span>GAN 图像生成全流程框架 · 38 种算法 · 训练/推理/ONNX 部署/测试</span></div>
+        <div class="kv-row"><span>算法参考</span><span>Pytorch-GAN（Keep_Trying_Go）</span></div>
+        <div class="kv-row"><span>工程结构参考</span><span>CrowdCounting-framework-PyTorch（Keep_Trying_Go）</span></div>
+        <div class="kv-row"><span>前端</span><span>原生 HTML/CSS/JS（无构建）</span></div>
+        <div class="kv-row"><span>说明</span><span>仅用于学习与研究；生成内容的版权与合规责任由使用者承担</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+<script src="/static/js/app.js?v=2.9.6"></script>
+</body>
+</html>
+
